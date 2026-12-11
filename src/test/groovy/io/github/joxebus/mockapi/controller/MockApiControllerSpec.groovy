@@ -171,4 +171,49 @@ class MockApiControllerSpec extends Specification {
         entity.statusCode == HttpStatus.METHOD_NOT_ALLOWED
         entity.body.message == "METHOD NOT ALLOWED for path [GLOSSARY]"
     }
+
+    def "Test api and operation names that need percent-encoding in the URL"() {
+        given:
+        String jsonApiConfig = '''{
+          "name": "mi tienda",
+          "paths": {
+            "lista de precios": [{"method": "GET", "statusCode": 200, "body": "{\\"total\\": 3}"}],
+            "productos/año": [{"method": "GET", "statusCode": 200, "body": "{\\"año\\": 2026}"}]
+          }
+        }'''
+
+        HttpHeaders requestHeaders = new HttpHeaders()
+        requestHeaders.setContentType(MediaType.APPLICATION_JSON)
+        HttpEntity<String> data = new HttpEntity<>(jsonApiConfig, requestHeaders)
+        testRestTemplate.postForEntity("/config", data, Map)
+
+        when: "TestRestTemplate sends /api/mi%20tienda/lista%20de%20precios and /api/mi%20tienda/productos/a%C3%B1o"
+        def prices = testRestTemplate.exchange("/api/mi tienda/lista de precios", HttpMethod.GET, new HttpEntity<>(requestHeaders), Map)
+        def products = testRestTemplate.exchange("/api/mi tienda/productos/año", HttpMethod.GET, new HttpEntity<>(requestHeaders), Map)
+
+        then:
+        prices.statusCode == HttpStatus.OK
+        prices.body.total == 3
+        products.statusCode == HttpStatus.OK
+        products.body["año"] == 2026
+    }
+
+    def "Test when the request has no operation"() {
+        given:
+        String jsonApiConfig = FileUtil.getTextFromFile("configuration_unsecured.json")
+
+        HttpHeaders requestHeaders = new HttpHeaders()
+        requestHeaders.setContentType(MediaType.APPLICATION_JSON)
+        HttpEntity<String> data = new HttpEntity<>(jsonApiConfig, requestHeaders)
+        testRestTemplate.postForEntity("/config", data, Map)
+
+        when:
+        def entity = testRestTemplate.exchange(uri, HttpMethod.GET, new HttpEntity<>(requestHeaders), Map)
+
+        then:
+        entity.statusCode == HttpStatus.NOT_FOUND
+
+        where:
+        uri << ["/api/unsecured-api", "/api/unsecured-api/", "/api/", "/api"]
+    }
 }

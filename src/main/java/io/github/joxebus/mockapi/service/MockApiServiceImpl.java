@@ -8,9 +8,12 @@ import static io.github.joxebus.mockapi.common.Constants.YAML_EXT;
 import static io.github.joxebus.mockapi.utils.MappingUtils.mapApiConfigurationToApiResponse;
 import static io.github.joxebus.mockapi.utils.MappingUtils.mapYamlFileToApiConfiguration;
 
+import java.nio.charset.StandardCharsets;
+
 import javax.servlet.http.HttpServletRequest;
 
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.UriUtils;
 
 import io.github.joxebus.mockapi.model.ApiConfiguration;
 import io.github.joxebus.mockapi.model.ApiResponse;
@@ -30,13 +33,15 @@ public class MockApiServiceImpl implements MockApiService {
 
     @Override
     public ApiResponse getMockApiOperation(HttpServletRequest request) {
-        String uri = request.getRequestURI().substring(PATH_MOCK_API_LENGTH+1);
+        // The request URI is still percent-encoded, while API and operation names are stored as typed
+        String uri = request.getRequestURI().substring(PATH_MOCK_API_LENGTH);
+        uri = UriUtils.decode(uri.startsWith(SLASH) ? uri.substring(1) : uri, StandardCharsets.UTF_8);
         log.info("Start request for URI: {}", uri);
         String method = request.getMethod();
         String authorization = request.getHeader(HEADER_AUTH);
-        String[] uriParts = uri.split(SLASH);
-        String fileName = uriParts[0];
-        String operationName = uri.substring(fileName.length()+1);
+        int separator = uri.indexOf(SLASH);
+        String fileName = separator < 0 ? uri : uri.substring(0, separator);
+        String operationName = separator < 0 ? "" : uri.substring(separator + 1);
         FileResponse fileResponse = fileService.download(fileName+YAML_EXT);
         ApiResponse apiResponse = null;
         if(fileResponse.isSuccess()) {
